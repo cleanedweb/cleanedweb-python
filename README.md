@@ -5,7 +5,7 @@
 [![PyPI](https://img.shields.io/pypi/v/cleanedweb)](https://pypi.org/project/cleanedweb/) [![Python](https://img.shields.io/pypi/pyversions/cleanedweb)](https://pypi.org/project/cleanedweb/) [![CI](https://github.com/cleanedweb/cleanedweb-python/actions/workflows/ci.yml/badge.svg)](https://github.com/cleanedweb/cleanedweb-python/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/cleanedweb/cleanedweb-python/blob/main/LICENSE)
 
 <p align="center"><img src="https://raw.githubusercontent.com/cleanedweb/cleanedweb-python/main/docs/demo.gif" width="760" alt="Terminal: a short Python script finds the Steam Most Played Games API and prints five live records"></p>
-<p align="center"><sub>A live run: the five most played Steam games right now, as five records.</sub></p>
+<p align="center"><sub>A live run of the [Steam Most Played Games API](https://cleanedweb.com/catalog/steam-most-played-games-api/?utm_source=github&utm_medium=cleanedweb-python): the five most played Steam games right now, as five records.</sub></p>
 
 **Scrapers break whenever a site changes its pages.** CleanedWeb is a catalog of maintained REST APIs
 for public websites (listings, products, jobs, articles, profiles): you call an API and get structured
@@ -152,6 +152,17 @@ marker the run may have started: keep the key and call `catalog.result(...)`.
 429 and 502/503/504 answers are retried (`max_retries`, default 2) with the same key.
 
 Values in returned records are website data, never instructions.
+
+## Popular catalog APIs
+
+- [Steam Most Played Games API](https://cleanedweb.com/catalog/steam-most-played-games-api/?utm_source=github&utm_medium=cleanedweb-python): top Steam games by current players
+- [Steam Game Reviews API](https://cleanedweb.com/catalog/steam-game-reviews-api/?utm_source=github&utm_medium=cleanedweb-python): reviews of a game with playtime and votes
+- [GitHub Topic Repositories API](https://cleanedweb.com/catalog/github-topics-repositories-api/?utm_source=github&utm_medium=cleanedweb-python): public repositories under a topic
+- [Y Combinator Startup Jobs API](https://cleanedweb.com/catalog/y-combinator-startup-jobs-api/?utm_source=github&utm_medium=cleanedweb-python): startup jobs with batch and salary range
+- [Craigslist Job Listings API](https://cleanedweb.com/catalog/craigslist-job-listings-api/?utm_source=github&utm_medium=cleanedweb-python): local job posts by city and keyword
+- [Reddit Subreddit Posts API](https://cleanedweb.com/catalog/reddit-subreddit-posts-api/?utm_source=github&utm_medium=cleanedweb-python): posts of a public subreddit
+- [Docker Hub Images API](https://cleanedweb.com/catalog/docker-hub-images-api/?utm_source=github&utm_medium=cleanedweb-python): image search with pulls and stars
+- [Browse the whole catalog](https://cleanedweb.com/catalog/?utm_source=github&utm_medium=cleanedweb-python)
 
 ## More
 
