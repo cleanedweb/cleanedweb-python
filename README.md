@@ -17,7 +17,7 @@ This is the Python client for [CleanedWeb](https://cleanedweb.com/?utm_source=gi
 - Handles the parts that are easy to get wrong: the idempotency key, runs that outlive one request,
   and recovery after a lost response.
 - Typed errors for credit, rate limits and failed runs.
-- One dependency (`httpx`). Python 3.10 or later.
+- One dependency (`httpx`). Python 3.11 or later.
 
 **Pricing:** 5,000 records free once, then prepaid credit from $1 per 1,000 records, no subscription.
 Runs are charged per record delivered.
@@ -26,7 +26,7 @@ Runs are charged per record delivered.
 ## Install
 
 ```bash
-pip install cleanedweb          # Python 3.10+
+pip install cleanedweb          # Python 3.11+
 ```
 
 ## Quick start

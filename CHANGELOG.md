@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Python 3.10 (end of life) is no longer supported: `requires-python` is now `>=3.11`.
+
 ## 0.2.0 - 2026-11-25
 
 - `apis`: build an API from a URL (`create`, `resume`, `get_build`, `get_draft`, `create_many`), sync and async.
