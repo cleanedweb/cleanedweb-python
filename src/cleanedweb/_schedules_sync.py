@@ -45,11 +45,16 @@ class Schedules:
         run_now: bool = False,
         name: Optional[str] = None,
         idempotency_key: Optional[str] = None,
+        alert: Optional[Dict[str, Any]] = None,
     ) -> Schedule:
         """Create a schedule for ``source_id`` (one of your APIs) or ``api_id`` + ``endpoint_id``
         (a catalog API). ``every`` is ``hour``, ``day`` or ``week`` (UTC, not more often than hourly);
         ``at_utc`` is ``"HH:MM"`` (for hourly, the minute past each hour; default ``00:00``);
         ``weekday`` 0 (Monday) to 6 for weekly. ``run_now`` also runs once at the next tick.
+        ``alert`` checks each run: a condition ``{"field", "op", "value"}`` or changes since the
+        previous run ``{"on": ["new", "changed", "removed"], "fields": [...]}`` (``changed`` needs
+        ``fields``), each with an optional https ``notify_url`` signed with the secret the create
+        returns once.
 
         ``idempotency_key`` is generated when omitted and returned as ``schedule.idempotency_key``:
         a retry with the same key and arguments answers the same schedule (``schedule.replayed``)
@@ -69,6 +74,7 @@ class Schedules:
             version=version,
             run_now=run_now,
             name=name,
+            alert=alert,
         )
         key = (
             core.validate_idempotency_key(idempotency_key) if idempotency_key else core.new_idempotency_key()

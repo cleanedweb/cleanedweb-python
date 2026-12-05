@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import re
 from typing import Any, Dict, Iterable, Optional
 
@@ -25,6 +26,7 @@ def schedule_body(
     version: Optional[int],
     run_now: bool,
     name: Optional[str],
+    alert: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """The create body, checked the way the server checks it (the server stays the authority)."""
     has_catalog = bool(api_id or endpoint_id)
@@ -66,4 +68,8 @@ def schedule_body(
             body[key] = number
     if run_now:
         body["run_now"] = True
+    if alert is not None:
+        if not isinstance(alert, dict):
+            raise ValueError("alert must be a dict: {field, op, value} or {on, fields}")
+        body["alert"] = copy.deepcopy(alert)
     return body

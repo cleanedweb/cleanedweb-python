@@ -108,6 +108,16 @@ def test_create_generates_a_key_and_flags_a_replay(cw: CleanedWeb) -> None:
     assert body == {"api_id": API_ID, "endpoint_id": ENDPOINT_ID, "every": "week", "weekday": 0, "version": 2}
 
 
+@respx.mock
+def test_create_sends_a_changes_or_condition_alert(cw: CleanedWeb) -> None:
+    route = respx.post(SCHEDULES).mock(return_value=httpx.Response(201, json=schedule_body()))
+    changes = {"on": ["new", "changed"], "fields": ["price"], "notify_url": "https://hooks.example.com/a"}
+    cw.schedules.create(source_id=SOURCE_ID, every="day", alert=changes)
+    cw.schedules.create(source_id=SOURCE_ID, every="day", alert={"field": "price", "op": "lt", "value": 149})
+    assert json.loads(route.calls[0].request.content)["alert"] == changes
+    assert json.loads(route.calls[1].request.content)["alert"] == {"field": "price", "op": "lt", "value": 149}
+
+
 @pytest.mark.parametrize(
     "kwargs",
     [
@@ -118,6 +128,7 @@ def test_create_generates_a_key_and_flags_a_replay(cw: CleanedWeb) -> None:
         {"every": "day", "source_id": "s", "at_utc": "25:00"},
         {"every": "week", "source_id": "s", "weekday": 7},
         {"every": "day", "source_id": "s", "max_items": 0},
+        {"every": "day", "source_id": "s", "alert": "price < 149"},
     ],
 )
 def test_create_rejects_a_malformed_request_before_sending(cw: CleanedWeb, kwargs: Dict[str, Any]) -> None:

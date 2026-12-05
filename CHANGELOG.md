@@ -1,7 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 - 2026-12-05
 
+- `schedules.create(alert=...)` (sync and async): a condition alert (`{"field", "op", "value"}`) or a changes alert
+  (`{"on": ["new", "changed", "removed"], "fields": [...]}`), each with an optional https `notify_url`. Needs a
+  service with schedule alerts on.
 - `runs.changes(run_id, against=, fields=, on=)` (sync and async) reads `GET /v1/runs/{run_id}/changes`: the
   records that are new, changed or removed against an earlier finished run of the same API. `fields` and `on` take
   lists (sent comma-joined). New `RunChanges`, `ChangeEvent` and `FieldChange` models. Needs an engine that serves
