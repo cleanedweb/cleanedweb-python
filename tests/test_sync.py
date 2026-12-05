@@ -10,6 +10,7 @@ import respx
 
 from cleanedweb import (
     APIConnectionError,
+    APIStatusError,
     AuthenticationError,
     CleanedWeb,
     CleanedWebError,
@@ -691,3 +692,99 @@ def test_sources_version_conflict(cw: CleanedWeb) -> None:
     )
     with pytest.raises(VersionConflictError):
         cw.sources.run("src_1", expected_version="v" * 64)
+
+
+CHANGES_BODY = {
+    "run_id": RUN_ID,
+    "against": "f" * 32,
+    "source_id": "src_1",
+    "identity": ["url"],
+    "fields": ["price"],
+    "baseline": False,
+    "removed_checked": True,
+    "removed_note": None,
+    "counts": {
+        "new": 1,
+        "changed": 1,
+        "removed": 0,
+        "unchanged": 5,
+        "unkeyed": 0,
+        "duplicates": 0,
+        "before": 6,
+        "after": 7,
+    },
+    "fields_unseen": ["stock"],
+    "events": [
+        {
+            "type": "new",
+            "key": {"url": "https://x.test/a"},
+            "title": "A",
+            "url": "https://x.test/a",
+            "summary": "New: A",
+            "record": {"url": "https://x.test/a", "price": 3},
+        },
+        {
+            "type": "changed",
+            "key": {"url": "https://x.test/b"},
+            "title": None,
+            "url": "https://x.test/b",
+            "summary": "B: price 1 -> 2",
+            "changes": [{"field": "price", "before": 1, "after": 2}],
+            "record": {"price": 2},
+        },
+    ],
+}
+
+
+@respx.mock
+def test_runs_changes_sends_joined_query_and_parses(cw: CleanedWeb) -> None:
+    route = respx.get(f"{API_ORIGIN}/v1/runs/{RUN_ID}/changes").mock(
+        return_value=httpx.Response(200, json=CHANGES_BODY)
+    )
+    changes = cw.runs.changes(RUN_ID, against="f" * 32, fields=["price", "stock"], on=["new", "changed"])
+    request = route.calls[0].request
+    assert request.url.params["against"] == "f" * 32
+    assert request.url.params["fields"] == "price,stock" and request.url.params["on"] == "new,changed"
+    assert request.headers["authorization"] == "Bearer secret-key"
+    assert changes.run_id == RUN_ID and changes.against == "f" * 32 and changes.identity == ["url"]
+    assert changes.counts["unchanged"] == 5 and changes.removed_checked and changes.fields_unseen == ["stock"]
+    assert [e.type for e in changes.events] == ["new", "changed"]
+    assert changes.of_type("changed")[0].changes[0].after == 2 and changes.events[1].title is None
+    assert changes.events[0].key == {"url": "https://x.test/a"} and changes.raw == CHANGES_BODY
+
+
+@respx.mock
+def test_runs_changes_omits_unset_query_and_reads_a_baseline(cw: CleanedWeb) -> None:
+    body = {
+        **CHANGES_BODY,
+        "against": None,
+        "baseline": True,
+        "fields": None,
+        "events": [],
+        "removed_checked": False,
+        "removed_note": "no earlier run",
+    }
+    body.pop("fields_unseen")
+    route = respx.get(f"{API_ORIGIN}/v1/runs/{RUN_ID}/changes").mock(
+        return_value=httpx.Response(200, json=body)
+    )
+    changes = cw.runs.changes(RUN_ID, fields="price")
+    assert dict(route.calls[0].request.url.params) == {"fields": "price"}
+    assert changes.baseline and changes.against is None and changes.fields is None and changes.events == []
+    assert changes.removed_note == "no earlier run" and changes.fields_unseen == []
+
+
+@respx.mock
+def test_runs_changes_errors(cw: CleanedWeb) -> None:
+    url = f"{API_ORIGIN}/v1/runs/{RUN_ID}/changes"
+    respx.get(url).mock(return_value=httpx.Response(409, json={"detail": {"code": "identity_changed"}}))
+    with pytest.raises(APIStatusError) as conflict:
+        cw.runs.changes(RUN_ID)
+    assert conflict.value.status_code == 409 and conflict.value.code == "identity_changed"
+    respx.get(url).mock(return_value=httpx.Response(422, json={"detail": {"code": "fields_invalid"}}))
+    with pytest.raises(InvalidRequestError) as invalid:
+        cw.runs.changes(RUN_ID, fields="nope")
+    assert invalid.value.code == "fields_invalid"
+    respx.get(url).mock(return_value=httpx.Response(404, json={"detail": {"code": "run_not_found"}}))
+    with pytest.raises(NotFoundError):
+        cw.runs.changes(RUN_ID)

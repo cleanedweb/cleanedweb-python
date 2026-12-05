@@ -10,9 +10,12 @@ __all__ = [
     "Build",
     "CatalogApi",
     "CatalogEndpoint",
+    "ChangeEvent",
     "Draft",
     "EndpointContract",
+    "FieldChange",
     "Run",
+    "RunChanges",
     "RunItemsPage",
     "RunList",
     "RunResult",
@@ -230,6 +233,101 @@ class RunItemsPage:
             run_status=data.get("run_status"),
             raw=data,
         )
+
+
+@dataclass
+class FieldChange:
+    """One watched field of a ``changed`` event: its value before and after."""
+
+    field: str
+    before: Any = None
+    after: Any = None
+
+    @classmethod
+    def from_dict(cls, data: JSON) -> FieldChange:
+        return cls(field=str(data.get("field", "")), before=data.get("before"), after=data.get("after"))
+
+
+@dataclass
+class ChangeEvent:
+    """One record that is ``new``, ``changed`` or ``removed`` against the earlier run.
+
+    ``key`` is the record's identity (path to value); ``changes`` is filled for ``changed`` events only.
+    ``record`` is the record as the run that holds it delivered it (the earlier run's for ``removed``).
+    """
+
+    type: str
+    key: JSON = field(default_factory=dict)
+    title: Optional[str] = None
+    url: Optional[str] = None
+    summary: str = ""
+    changes: List[FieldChange] = field(default_factory=list)
+    record: JSON = field(default_factory=dict)
+    raw: JSON = field(default_factory=dict, repr=False)
+
+    @classmethod
+    def from_dict(cls, data: JSON) -> ChangeEvent:
+        return cls(
+            type=str(data.get("type", "")),
+            key=_dict(data.get("key")),
+            title=_str_or_none(data.get("title")),
+            url=_str_or_none(data.get("url")),
+            summary=str(data.get("summary") or ""),
+            changes=[FieldChange.from_dict(c) for c in _list(data.get("changes")) if isinstance(c, dict)],
+            record=_dict(data.get("record")),
+            raw=data,
+        )
+
+
+@dataclass
+class RunChanges:
+    """``GET /v1/runs/{run_id}/changes``: what is new, changed or removed since an earlier run.
+
+    ``baseline`` is ``True`` when there is no earlier run to compare with (``events`` is then empty).
+    ``removed_checked`` is ``False`` when removals could not be told (the runs did not both read the whole
+    source); ``removed_note`` says why. ``counts`` holds ``new``, ``changed``, ``removed``, ``unchanged``,
+    ``unkeyed``, ``duplicates``, ``before`` and ``after``. ``fields_unseen`` (only when ``fields`` was
+    asked) names watched fields neither run delivered.
+    """
+
+    run_id: str
+    against: Optional[str] = None
+    source_id: str = ""
+    identity: List[str] = field(default_factory=list)
+    fields: Optional[List[str]] = None
+    baseline: bool = False
+    removed_checked: bool = False
+    removed_note: Optional[str] = None
+    counts: Dict[str, int] = field(default_factory=dict)
+    fields_unseen: List[str] = field(default_factory=list)
+    events: List[ChangeEvent] = field(default_factory=list)
+    raw: JSON = field(default_factory=dict, repr=False)
+
+    @classmethod
+    def from_dict(cls, data: JSON) -> RunChanges:
+        fields = data.get("fields")
+        return cls(
+            run_id=str(data.get("run_id", "")),
+            against=_str_or_none(data.get("against")),
+            source_id=str(data.get("source_id") or ""),
+            identity=[str(p) for p in _list(data.get("identity"))],
+            fields=[str(f) for f in fields] if isinstance(fields, list) else None,
+            baseline=bool(data.get("baseline")),
+            removed_checked=bool(data.get("removed_checked")),
+            removed_note=_str_or_none(data.get("removed_note")),
+            counts={
+                k: v
+                for k, v in _dict(data.get("counts")).items()
+                if isinstance(v, int) and not isinstance(v, bool)
+            },
+            fields_unseen=[str(f) for f in _list(data.get("fields_unseen"))],
+            events=[ChangeEvent.from_dict(e) for e in _list(data.get("events")) if isinstance(e, dict)],
+            raw=data,
+        )
+
+    def of_type(self, event_type: str) -> List[ChangeEvent]:
+        """The events of one type: ``"new"``, ``"changed"`` or ``"removed"``."""
+        return [e for e in self.events if e.type == event_type]
 
 
 @dataclass

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `runs.changes(run_id, against=, fields=, on=)` (sync and async) reads `GET /v1/runs/{run_id}/changes`: the
+  records that are new, changed or removed against an earlier finished run of the same API. `fields` and `on` take
+  lists (sent comma-joined). New `RunChanges`, `ChangeEvent` and `FieldChange` models. Needs an engine that serves
+  the route.
 - Python 3.10 (end of life) is no longer supported: `requires-python` is now `>=3.11`.
 
 ## 0.2.0 - 2026-11-25

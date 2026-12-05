@@ -46,6 +46,24 @@ def seg(value: str) -> str:
     return quote(str(value), safe="")
 
 
+def changes_params(
+    against: Optional[str],
+    fields: Optional[Iterable[str] | str],
+    on: Optional[Iterable[str] | str],
+) -> Dict[str, str]:
+    """Query of ``GET /v1/runs/{run_id}/changes``: lists are joined with commas, unset ones left out."""
+    params: Dict[str, str] = {}
+    if against:
+        params["against"] = against
+    for name, value in (("fields", fields), ("on", on)):
+        if value is None:
+            continue
+        text = value if isinstance(value, str) else ",".join(value)
+        if text:
+            params[name] = text
+    return params
+
+
 def catalog_run_path(api_id: str, endpoint_id: str) -> str:
     return f"/v1/catalog/public/apis/{seg(api_id)}/endpoints/{seg(endpoint_id)}"
 

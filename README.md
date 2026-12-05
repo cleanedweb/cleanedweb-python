@@ -72,6 +72,7 @@ async with AsyncCleanedWeb() as cw:
 | `catalog.result(api_id, endpoint_id, idempotency_key)` | Read an earlier run with the same key (recovery after a timeout; never collects again). |
 | `runs.get(run_id)`, `runs.result(run_id)`, `runs.abort(run_id)` | Read, wait for, or stop a run. |
 | `runs.items(run_id)` | Iterate records across cursor pages (also while the run runs). |
+| `runs.changes(run_id, against=, fields=, on=)` | What is new, changed or removed since an earlier run of the same API (see "Only what changed"). |
 | `runs.list(...)` / `runs.iter(...)` | Your runs, newest first. |
 | `sources.run(source_id, input, expected_version=, new_only=, ...)` | Run one of your own private APIs; `new_only=` keeps only records you have not seen. |
 | `apis.create(url, want=, wait=True, poll_timeout=, on_progress=)` | Build an API of your own from a URL (a careers page, a listing). Needs a key with `discover` and `build`. |
@@ -138,6 +139,36 @@ finished runs of its source, manual runs included. Without a schedule:
 result = cw.sources.run(source_id, {"query": "python"}, new_only="seen-records.json")
 print(len(result.records), "delivered,", len(result.new_records), "new")
 ```
+
+## Only what changed
+
+`runs.changes` compares a finished run with an earlier finished run of the same API and lists the records that are
+`new`, `changed` or `removed`, matched by the API's record identity. By default it compares with your newest
+finished run before it with the same request; pass `against=` (a 32-hex run id) to pick another. `fields=` names the
+record fields to watch for "changed" (every field when omitted) and `on=` limits the event types. Both take a list.
+It only reads: nothing is run or billed again.
+
+```python
+from cleanedweb import CleanedWeb
+
+cw = CleanedWeb()
+today = cw.sources.run(source_id, {"query": "python"})  # or catalog.run(...)
+changes = cw.runs.changes(today.run["run_id"], fields=["price", "title"], on=["new", "changed"])
+
+if changes.baseline:
+    print("first run, nothing to compare with")
+for event in changes.events:
+    print(event.type, event.summary)  # e.g. "changed  Widget: price 10 -> 12"
+    for change in event.changes:  # "changed" events only
+        print("  ", change.field, change.before, "->", change.after)
+```
+
+Removals are only listed when both runs read the whole source (`changes.removed_checked`; otherwise
+`changes.removed_note` says why). `changes.counts` has the totals (`new`, `changed`, `removed`, `unchanged`, ...).
+A run that is not finished, or whose API has no usable record identity, answers 409 (`run_not_finished`,
+`identity_unknown`, `identity_changed`); bad parameters answer 422 (`fields_invalid`,
+`run_changes_query_invalid`, `run_changes_against_invalid`). Both are `APIStatusError`s with the `code` set
+(422 is an `InvalidRequestError`).
 
 ## Errors
 

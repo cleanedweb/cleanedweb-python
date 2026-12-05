@@ -9,6 +9,7 @@ import respx
 
 from cleanedweb import (
     APIConnectionError,
+    APIStatusError,
     AsyncCleanedWeb,
     IdempotencyConflictError,
     InsufficientCreditError,
@@ -191,3 +192,27 @@ async def test_find_matches_a_site_by_its_alias_host(cw: AsyncCleanedWeb) -> Non
     for site in ("seek.com.au", "www.seek.com.au", "https://www.seek.com.au/jobs"):
         assert [a.site_domain for a in await cw.catalog.find(site=site)] == ["au.seek.com"]
     assert [a.site_domain for a in await cw.catalog.find(site="notseek.com.au")] == ["notseek.com.au"]
+
+
+@respx.mock
+async def test_runs_changes(cw: AsyncCleanedWeb) -> None:
+    from .test_sync import CHANGES_BODY
+
+    route = respx.get(f"{API_ORIGIN}/v1/runs/{RUN_ID}/changes").mock(
+        return_value=httpx.Response(200, json=CHANGES_BODY)
+    )
+    changes = await cw.runs.changes(RUN_ID, fields=["price", "stock"], on="new,changed")
+    params = route.calls[0].request.url.params
+    assert params["fields"] == "price,stock" and params["on"] == "new,changed" and "against" not in params
+    assert [e.summary for e in changes.events] == ["New: A", "B: price 1 -> 2"]
+    assert changes.events[1].changes[0].before == 1
+
+
+@respx.mock
+async def test_runs_changes_conflict(cw: AsyncCleanedWeb) -> None:
+    respx.get(f"{API_ORIGIN}/v1/runs/{RUN_ID}/changes").mock(
+        return_value=httpx.Response(409, json={"detail": {"code": "run_not_finished"}})
+    )
+    with pytest.raises(APIStatusError) as info:
+        await cw.runs.changes(RUN_ID)
+    assert info.value.code == "run_not_finished"

@@ -22,6 +22,7 @@ from .models import (
     ApiContract,
     CatalogApi,
     Run,
+    RunChanges,
     RunItemsPage,
     RunList,
     RunResult,
@@ -415,6 +416,29 @@ class Runs:
                     return
                 time.sleep(poll_interval)
             cursor = page.next_cursor
+
+    def changes(
+        self,
+        run_id: str,
+        *,
+        against: Optional[str] = None,
+        fields: Optional[Union[str, Iterable[str]]] = None,
+        on: Optional[Union[str, Iterable[str]]] = None,
+    ) -> RunChanges:
+        """What is new, changed or removed in a finished run compared with an earlier one.
+
+        ``against`` is the earlier run's id (the same API); by default the caller's newest finished run
+        before this one with the same request. ``fields`` lists the record field paths to watch for
+        "changed" (every field when omitted); ``on`` limits the events to ``"new"``, ``"changed"``
+        and/or ``"removed"``. Both take a list or a comma-separated string. Records are matched by the
+        API's record identity. Reads only: nothing is run or billed.
+        """
+        data = self._c._get_json(
+            self._url(f"/{core.seg(run_id)}/changes"),
+            auth=True,
+            params=core.changes_params(against, fields, on),
+        )
+        return RunChanges.from_dict(data if isinstance(data, dict) else {})
 
     def result(self, run_id: str, *, wait: bool = True, poll_timeout: Optional[float] = None) -> RunResult:
         """The final body of a run (``200``), or while it runs an incomplete result (``202``).
