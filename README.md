@@ -68,6 +68,7 @@ async with AsyncCleanedWeb() as cw:
 | `catalog.list(q=, category=, sort=, limit=, offset=)` / `catalog.iter(...)` | The live published list (no key). |
 | `catalog.get(api_id_or_slug)` | The contract: `input_schema`, `output_schema`, saved samples per endpoint (no key). |
 | `catalog.find(site=, fields=, q=, category=)` | Client-side filter over the live list and the catalog index (no key). `site` is a domain, a URL or a name; it also matches the site's other hosts (`site.aliases`), so `seek.com.au` finds an API listed as `au.seek.com`. |
+| `catalog.filters(api_id, endpoint_id, category=, search=, filters=)` | Describe an endpoint's category filters: subcategories, and each filter's key, kind, allowed values with counts, range bounds, `depends_on`. Free (one live page read, no run); `run` or `read` scope. |
 | `catalog.run(api_id, endpoint_id, input, max_items=, idempotency_key=, wait=True, version=, ...)` | Run a catalog API. Needs a key with the `run` scope. |
 | `catalog.result(api_id, endpoint_id, idempotency_key)` | Read an earlier run with the same key (recovery after a timeout; never collects again). |
 | `runs.get(run_id)`, `runs.result(run_id)`, `runs.abort(run_id)` | Read, wait for, or stop a run. |
@@ -139,6 +140,31 @@ finished runs of its source, manual runs included. Without a schedule:
 result = cw.sources.run(source_id, {"query": "python"}, new_only="seen-records.json")
 print(len(result.records), "delivered,", len(result.new_records), "new")
 ```
+
+## Category filters
+
+Some endpoints take a `filters` input (a category plus filters such as brand or price range). `catalog.filters`
+tells you which categories and filters exist before you run: free, one live page read, nothing is run or billed.
+
+```python
+from cleanedweb import CleanedWeb
+
+cw = CleanedWeb()
+described = cw.catalog.filters(api_id, endpoint_id, search="camera")  # alone, `search` suggests categories
+for child in described.category.children:
+    print(child.value, child.label, child.count)
+
+described = cw.catalog.filters(api_id, endpoint_id, category="cameras", filters={"brand": "Leica"})
+for f in described.filters:  # key, kind: list | tree | toggle | range | text
+    print(f.key, f.kind, f.depends_on, f.range, [v.value for v in f.values or []])
+
+result = cw.catalog.run(api_id, endpoint_id, {"filters": {"brand": "Leica"}}, max_items=5)
+```
+
+`filters=` narrows the values of dependent filters (`depends_on`), which stay unlisted until a parent value is
+chosen. An endpoint without category filters answers 404 `category_filters_unavailable`; an unknown category, key or
+value is refused with the valid keys or nearest values in `error.detail`; 502 means the site did not serve the page
+(retry). `AsyncCleanedWeb.catalog.filters` is the same call with `await`.
 
 ## Only what changed
 

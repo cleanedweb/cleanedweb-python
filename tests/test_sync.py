@@ -788,3 +788,93 @@ def test_runs_changes_errors(cw: CleanedWeb) -> None:
     respx.get(url).mock(return_value=httpx.Response(404, json={"detail": {"code": "run_not_found"}}))
     with pytest.raises(NotFoundError):
         cw.runs.changes(RUN_ID)
+
+
+FILTERS_URL = f"{RUN_BASE}/filters"
+FILTERS_BODY = {
+    "category": {
+        "value": "cameras",
+        "label": "Cameras",
+        "path": ["electronics", "cameras"],
+        "children": [
+            {"value": "mirrorless", "label": "Mirrorless", "count": 12},
+            {"value": "film", "label": "Film"},
+        ],
+    },
+    "filters": [
+        {
+            "key": "brand",
+            "label": "Brand",
+            "kind": "list",
+            "multiple": True,
+            "values": [{"value": "Leica", "label": "Leica", "count": 3}],
+            "values_total": 1,
+        },
+        {"key": "price", "label": "Price", "kind": "range", "range": {"min": 0, "max": 9000, "unit": "USD"}},
+        {"key": "model", "label": "Model", "kind": "list", "multiple": False, "depends_on": ["brand"]},
+    ],
+    "total": 40,
+    "as_of": "2026-12-17T10:00:00Z",
+    "source": "live",
+}
+
+
+@respx.mock
+def test_catalog_filters_sends_json_object_and_parses(cw: CleanedWeb) -> None:
+    route = respx.get(FILTERS_URL).mock(return_value=httpx.Response(200, json=FILTERS_BODY))
+    described = cw.catalog.filters(
+        API_ID, ENDPOINT_ID, category="cameras", search="leica", filters={"brand": "Leica"}
+    )
+    request = route.calls[0].request
+    assert request.url.params["category"] == "cameras" and request.url.params["search"] == "leica"
+    assert json.loads(request.url.params["filters"]) == {"brand": "Leica"}
+    assert request.headers["authorization"] == "Bearer secret-key"
+    assert described.category is not None and described.category.path == ["electronics", "cameras"]
+    assert [(c.value, c.count) for c in described.category.children] == [("mirrorless", 12), ("film", None)]
+    brand, price, model = described.filters
+    assert brand.kind == "list" and brand.multiple is True and brand.values is not None
+    assert brand.values[0].count == 3 and brand.values_total == 1
+    assert price.range is not None and (price.range.min, price.range.max, price.range.unit) == (
+        0,
+        9000,
+        "USD",
+    )
+    assert model.depends_on == ["brand"] and model.values is None
+    assert described.get("price") is price and described.get("nope") is None
+    assert described.total == 40 and described.source == "live" and described.raw == FILTERS_BODY
+
+
+@respx.mock
+def test_catalog_filters_omits_unset_query(cw: CleanedWeb) -> None:
+    route = respx.get(FILTERS_URL).mock(
+        return_value=httpx.Response(200, json={"category": None, "filters": []})
+    )
+    described = cw.catalog.filters(API_ID, ENDPOINT_ID)
+    assert dict(route.calls[0].request.url.params) == {}
+    assert described.category is None and described.filters == [] and described.total is None
+
+
+@respx.mock
+def test_catalog_filters_keeps_the_error_envelope_code(cw: CleanedWeb) -> None:
+    body = {
+        "error": {
+            "code": "category_filters_unavailable",
+            "message": "This API has no category filters to describe.",
+            "details": {"reason": "no_category_filters_evidence"},
+        }
+    }
+    respx.get(FILTERS_URL).mock(return_value=httpx.Response(404, json=body))
+    with pytest.raises(NotFoundError) as unavailable:
+        cw.catalog.filters(API_ID, ENDPOINT_ID)
+    assert unavailable.value.code == "category_filters_unavailable"
+    assert "no category filters" in str(unavailable.value)
+    respx.get(FILTERS_URL).mock(
+        return_value=httpx.Response(
+            422, json={"error": {"code": "filter_value_unknown", "details": {"nearest": ["Leica"]}}}
+        )
+    )
+    with pytest.raises(InvalidRequestError) as refused:
+        cw.catalog.filters(API_ID, ENDPOINT_ID, filters={"brand": "Leika"})
+    assert refused.value.code == "filter_value_unknown" and refused.value.detail["details"]["nearest"] == [
+        "Leica"
+    ]

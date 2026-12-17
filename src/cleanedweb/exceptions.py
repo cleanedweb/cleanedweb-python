@@ -282,7 +282,8 @@ class BuildFailedError(CleanedWebError):
 def _detail_and_code(body: Any) -> tuple[Any, Optional[str], str]:
     detail = body.get("detail") if isinstance(body, dict) else None
     if detail is None and isinstance(body, dict):
-        detail = body
+        # ``/filters`` wraps its refusals as {"error": {"code", "message", "details"}}.
+        detail = body["error"] if isinstance(body.get("error"), dict) else body
     code: Optional[str] = None
     message = ""
     if isinstance(detail, dict):

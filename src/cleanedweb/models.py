@@ -10,10 +10,15 @@ __all__ = [
     "Build",
     "CatalogApi",
     "CatalogEndpoint",
+    "CategoryFilters",
     "ChangeEvent",
     "Draft",
     "EndpointContract",
     "FieldChange",
+    "FilterCategory",
+    "FilterRange",
+    "FilterSpec",
+    "FilterValue",
     "Run",
     "RunChanges",
     "RunItemsPage",
@@ -658,3 +663,146 @@ class ScheduleDeleted:
             inflight_run_id=_str_or_none(data.get("inflight_run_id")),
             raw=data,
         )
+
+
+@dataclass
+class FilterValue:
+    """One allowed value of a filter, or one subcategory: ``value`` is what you send, ``count`` how many
+    items the site lists for it (``None`` when it does not say). ``children`` holds a ``tree`` filter's
+    nested values."""
+
+    value: Any
+    label: str = ""
+    count: Optional[int] = None
+    children: List[FilterValue] = field(default_factory=list)
+
+    @classmethod
+    def from_dict(cls, data: JSON) -> FilterValue:
+        count = data.get("count")
+        return cls(
+            value=data.get("value"),
+            label=str(data.get("label") or ""),
+            count=count if isinstance(count, int) and not isinstance(count, bool) else None,
+            children=[FilterValue.from_dict(c) for c in _list(data.get("children")) if isinstance(c, dict)],
+        )
+
+
+@dataclass
+class FilterRange:
+    """Bounds of a ``range`` filter. Every field is ``None`` when the site does not publish it;
+    ``from_key`` / ``to_key`` name the site's two parameters when the range is sent as a pair."""
+
+    min: Optional[float] = None
+    max: Optional[float] = None
+    unit: Optional[str] = None
+    step: Optional[float] = None
+    from_key: Optional[str] = None
+    to_key: Optional[str] = None
+
+    @classmethod
+    def from_dict(cls, data: JSON) -> FilterRange:
+        def number(value: Any) -> Optional[float]:
+            return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+        return cls(
+            min=number(data.get("min")),
+            max=number(data.get("max")),
+            unit=_str_or_none(data.get("unit")),
+            step=number(data.get("step")),
+            from_key=_str_or_none(data.get("from_key")),
+            to_key=_str_or_none(data.get("to_key")),
+        )
+
+
+@dataclass
+class FilterSpec:
+    """One filter of a category: the ``key`` to use in ``input["filters"]`` and its ``kind``
+    (``list``, ``tree``, ``toggle``, ``range`` or ``text``).
+
+    ``values`` (with ``values_total``) lists the allowed values of a list, tree or toggle filter. It is
+    ``None`` for a filter that ``depends_on`` other filters until one of their values is chosen.
+    ``range`` is set for a range filter.
+    """
+
+    key: str
+    label: str = ""
+    kind: str = ""
+    multiple: Optional[bool] = None
+    depends_on: List[str] = field(default_factory=list)
+    range: Optional[FilterRange] = None
+    values: Optional[List[FilterValue]] = None
+    values_total: Optional[int] = None
+    raw: JSON = field(default_factory=dict, repr=False)
+
+    @classmethod
+    def from_dict(cls, data: JSON) -> FilterSpec:
+        values = data.get("values")
+        total = data.get("values_total")
+        multiple = data.get("multiple")
+        return cls(
+            key=str(data.get("key", "")),
+            label=str(data.get("label") or ""),
+            kind=str(data.get("kind") or ""),
+            multiple=multiple if isinstance(multiple, bool) else None,
+            depends_on=[str(k) for k in _list(data.get("depends_on"))],
+            range=FilterRange.from_dict(data["range"]) if isinstance(data.get("range"), dict) else None,
+            values=[FilterValue.from_dict(v) for v in values if isinstance(v, dict)]
+            if isinstance(values, list)
+            else None,
+            values_total=total if isinstance(total, int) and not isinstance(total, bool) else None,
+            raw=data,
+        )
+
+
+@dataclass
+class FilterCategory:
+    """The category a describe read: ``path`` from the root, and its subcategories in ``children``."""
+
+    value: Any = None
+    label: str = ""
+    path: List[Any] = field(default_factory=list)
+    children: List[FilterValue] = field(default_factory=list)
+
+    @classmethod
+    def from_dict(cls, data: JSON) -> FilterCategory:
+        return cls(
+            value=data.get("value"),
+            label=str(data.get("label") or ""),
+            path=list(_list(data.get("path"))),
+            children=[FilterValue.from_dict(c) for c in _list(data.get("children")) if isinstance(c, dict)],
+        )
+
+
+@dataclass
+class CategoryFilters:
+    """``GET /v1/catalog/public/apis/{api_id}/endpoints/{endpoint_id}/filters``: the category's
+    subcategories (``category.children``) and each filter with its allowed values, range bounds and
+    dependencies. ``category`` is ``None`` when the read named no category. ``as_of`` is when the page
+    was read and ``source`` where the answer came from; ``total`` is the number of items the category
+    lists, when the site says.
+    """
+
+    category: Optional[FilterCategory] = None
+    filters: List[FilterSpec] = field(default_factory=list)
+    total: Optional[int] = None
+    as_of: Optional[str] = None
+    source: Optional[str] = None
+    raw: JSON = field(default_factory=dict, repr=False)
+
+    @classmethod
+    def from_dict(cls, data: JSON) -> CategoryFilters:
+        total = data.get("total")
+        return cls(
+            category=FilterCategory.from_dict(data["category"])
+            if isinstance(data.get("category"), dict)
+            else None,
+            filters=[FilterSpec.from_dict(f) for f in _list(data.get("filters")) if isinstance(f, dict)],
+            total=total if isinstance(total, int) and not isinstance(total, bool) else None,
+            as_of=_str_or_none(data.get("as_of")),
+            source=_str_or_none(data.get("source")),
+            raw=data,
+        )
+
+    def get(self, key: str) -> Optional[FilterSpec]:
+        """The filter with this key, or ``None``."""
+        return next((f for f in self.filters if f.key == key), None)

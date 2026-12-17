@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- `catalog.filters(api_id, endpoint_id, category=, search=, filters=)` (sync and async) reads
+  `GET /v1/catalog/public/apis/{api_id}/endpoints/{endpoint_id}/filters`: the category's subcategories and each
+  filter's key, kind (`list`, `tree`, `toggle`, `range`, `text`), allowed values with counts, range bounds and
+  `depends_on`. Free (one live page read, nothing runs); needs a key with the `run` or `read` scope. New
+  `CategoryFilters`, `FilterCategory`, `FilterSpec`, `FilterValue` and `FilterRange` models.
+- Errors in the `{"error": {"code", "message", "details"}}` envelope (this route's refusals) now set `code`,
+  `message` and `detail` on the exception like every other error.
+
 ## 0.3.0 - 2026-12-05
 
 - `schedules.create(alert=...)` (sync and async): a condition alert (`{"field", "op", "value"}`) or a changes alert

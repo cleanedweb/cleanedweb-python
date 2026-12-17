@@ -216,3 +216,26 @@ async def test_runs_changes_conflict(cw: AsyncCleanedWeb) -> None:
     with pytest.raises(APIStatusError) as info:
         await cw.runs.changes(RUN_ID)
     assert info.value.code == "run_not_finished"
+
+
+@respx.mock
+async def test_catalog_filters(cw: AsyncCleanedWeb) -> None:
+    body = {
+        "category": {"value": "cameras", "label": "Cameras", "path": ["cameras"], "children": []},
+        "filters": [{"key": "price", "label": "Price", "kind": "range", "range": {"min": 1, "max": 5}}],
+        "total": 2,
+    }
+    route = respx.get(f"{RUN_BASE}/filters").mock(return_value=httpx.Response(200, json=body))
+    described = await cw.catalog.filters(API_ID, ENDPOINT_ID, category="cameras", filters={"brand": "Leica"})
+    params = route.calls[0].request.url.params
+    assert params["category"] == "cameras" and json.loads(params["filters"]) == {"brand": "Leica"}
+    assert route.calls[0].request.headers["authorization"] == "Bearer secret-key"
+    assert described.filters[0].range is not None and described.filters[0].range.max == 5
+    assert described.total == 2 and described.raw == body
+
+    respx.get(f"{RUN_BASE}/filters").mock(
+        return_value=httpx.Response(404, json={"error": {"code": "category_filters_unavailable"}})
+    )
+    with pytest.raises(APIStatusError) as unavailable:
+        await cw.catalog.filters(API_ID, ENDPOINT_ID)
+    assert unavailable.value.status_code == 404 and unavailable.value.code == "category_filters_unavailable"

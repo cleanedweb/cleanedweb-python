@@ -6,7 +6,7 @@ import json
 import re
 import time
 import uuid
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple, Union
 from urllib.parse import quote
 
 import httpx
@@ -66,6 +66,22 @@ def changes_params(
 
 def catalog_run_path(api_id: str, endpoint_id: str) -> str:
     return f"/v1/catalog/public/apis/{seg(api_id)}/endpoints/{seg(endpoint_id)}"
+
+
+def filters_params(
+    category: Optional[str], search: Optional[str], filters: Optional[Union[Mapping[str, Any], str]]
+) -> Dict[str, str]:
+    """Query of the describe-filters route; ``filters`` is sent as JSON object text."""
+    params: Dict[str, str] = {}
+    if category:
+        params["category"] = category
+    if search:
+        params["search"] = search
+    if filters:
+        params["filters"] = (
+            filters if isinstance(filters, str) else json.dumps(filters, separators=(",", ":"))
+        )
+    return params
 
 
 def build_run_body(

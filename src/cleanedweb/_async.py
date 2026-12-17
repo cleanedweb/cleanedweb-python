@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import time
-from typing import Any, AsyncIterator, Dict, Iterable, List, Optional, Tuple, Union
+from typing import Any, AsyncIterator, Dict, Iterable, List, Mapping, Optional, Tuple, Union
 
 import httpx
 
@@ -22,6 +22,7 @@ from .exceptions import (
 from .models import (
     ApiContract,
     CatalogApi,
+    CategoryFilters,
     Run,
     RunChanges,
     RunItemsPage,
@@ -292,6 +293,35 @@ class Catalog:
                     matched.append(api)
         return matched[:limit]
 
+    async def filters(
+        self,
+        api_id: str,
+        endpoint_id: str,
+        *,
+        category: Optional[str] = None,
+        search: Optional[str] = None,
+        filters: Optional[Union[Mapping[str, Any], str]] = None,
+    ) -> CategoryFilters:
+        """Describe an endpoint's category filters: its subcategories and each filter's key, kind
+        (``list``, ``tree``, ``toggle``, ``range``, ``text``), allowed values with counts, range bounds
+        and ``depends_on``. One live page read; free (no Units, nothing runs). Needs a key with the
+        ``run`` or ``read`` scope.
+
+        ``category`` is a category from an earlier describe, ``search`` words for what you want (alone, it
+        suggests categories) and ``filters`` the filters chosen so far (a mapping, sent as JSON), which
+        narrows the values of dependent filters. Pass the filters you settle on as
+        ``input={"filters": ...}`` of :meth:`run`. An endpoint without category filters raises
+        ``NotFoundError`` (``code == "category_filters_unavailable"``); an unknown category, filter key or
+        value raises ``NotFoundError`` / ``InvalidRequestError`` whose ``detail`` names the valid keys or
+        nearest values; ``ServerError`` (502) means the site did not serve the page: retry.
+        """
+        data = await self._c._get_json(
+            f"{self._c.base_url}{core.catalog_run_path(api_id, endpoint_id)}/filters",
+            auth=True,
+            params=core.filters_params(category, search, filters),
+        )
+        return CategoryFilters.from_dict(data if isinstance(data, dict) else {})
+
     async def run(
         self,
         api_id: str,
@@ -316,6 +346,9 @@ class Catalog:
         ``/result`` with that key every ``Retry-After`` seconds until it ends (or ``poll_timeout``
         seconds pass, which returns an incomplete result, ``complete=False``). The POST is never
         resent while waiting. ``wait=False`` returns right after the request is accepted.
+        Category filters: for an endpoint whose inputs include a ``filters`` object, pass the chosen
+        filters as ``input={"filters": {"brand": "Leica"}}``; :meth:`filters` lists the keys, kinds and
+        allowed values first (free).
         Pin a major with ``version``. Raises a typed error for an API error; see
         :mod:`cleanedweb.exceptions`.
         """
