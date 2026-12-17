@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 - 2026-12-17
 
 - `catalog.filters(api_id, endpoint_id, category=, search=, filters=)` (sync and async) reads
   `GET /v1/catalog/public/apis/{api_id}/endpoints/{endpoint_id}/filters`: the category's subcategories and each
