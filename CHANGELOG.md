@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 - 2026-12-27
 
 - `schedules.create` (sync and async) takes every schedule the API runs: `every="minute"` with `interval_minutes`
   (15, 20, 30 or 45), `every="month"` with `month_days`, `interval_hours`, several `times` a day in a `timezone`,
