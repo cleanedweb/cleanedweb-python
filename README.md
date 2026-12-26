@@ -78,7 +78,8 @@ async with AsyncCleanedWeb() as cw:
 | `sources.run(source_id, input, expected_version=, new_only=, ...)` | Run one of your own private APIs; `new_only=` keeps only records you have not seen. |
 | `apis.create(url, want=, wait=True, poll_timeout=, on_progress=)` | Build an API of your own from a URL (a careers page, a listing). Needs a key with `discover` and `build`. |
 | `apis.resume(draft_id= / job_id=)`, `apis.get_build(job_id)`, `apis.get_draft(draft_id)`, `apis.create_many(urls)` | Continue, read, or build several (sequentially, waiting out the preview limit). |
-| `schedules.create(source_id= / api_id=, endpoint_id=, every=, at_utc=, ...)` | Run an API on a schedule (hour, day, week; UTC). |
+| `schedules.create(source_id= / api_id=, endpoint_id=, every=, times=, timezone=, ...)` | Run an API on a schedule: every 15 minutes or more, hourly, daily, weekly or monthly, in your time zone. |
+| `schedules.update(id, ...)` | Change when a schedule runs or what it sends. |
 | `schedules.list()`, `.get(id)`, `.pause(id)`, `.resume(id)`, `.delete(id)` | Manage schedules (`read` scope for reads, `run` for changes). |
 | `schedules.runs(id)`, `schedules.new_records(id, store)` | The runs a schedule started; only the records not seen before. |
 | `SeenStore(path)` | The client-side memory of records already handled (JSON or SQLite file). |
@@ -107,11 +108,12 @@ print(build.source_id, build.version)  # your API; build.schema is its record sc
 # Several sites: builds one after the other and waits out the hourly preview limit (429 Retry-After).
 # builds = cw.apis.create_many(urls)  # a failed page comes back as a Build with state "failed"
 
-# 2. Run it every morning at 06:30 UTC. Each slot is an ordinary run, charged per record delivered.
+# 2. Run it every morning at 06:30 in Berlin. Each slot is an ordinary run, charged per record delivered.
 schedule = cw.schedules.create(
     source_id=build.source_id,
     every="day",
-    at_utc="06:30",
+    times="06:30",
+    timezone="Europe/Berlin",
     max_items=500,
     name="Careers page, daily",
     idempotency_key="careers-daily-1",  # a retry with the same key never makes a second schedule
@@ -122,6 +124,11 @@ store = SeenStore("seen-records.json")  # or "seen-records.sqlite"
 for job in cw.schedules.new_records(schedule.schedule_id, store):
     print(job["title"], job["url"])
 ```
+
+Other times: `every="minute", interval_minutes=15` (or 20, 30, 45), `every="hour", interval_hours=6`,
+`every="day", times=["09:00", "15:00"]`, `every="week", weekdays=[0, 3]` (0 is Monday),
+`every="month", month_days=[31]` (31 is the last day of any month), each with an optional `ends_on="2027-03-31"`.
+`cw.schedules.update(schedule_id, every="minute", interval_minutes=30)` changes an existing schedule.
 
 If the process stops mid-build, resume from the handles instead of starting again:
 `cw.apis.resume(draft_id=build.draft_id)` or `cw.apis.resume(job_id=build.job_id)`. `poll_timeout=` returns the

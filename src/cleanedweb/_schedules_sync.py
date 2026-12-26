@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Dict, Iterable, Iterator, List, Optional
+from datetime import date
+from typing import TYPE_CHECKING, Any, Dict, Iterable, Iterator, List, Optional, Union
 
 from . import _core as core
-from ._schedules import SCHEDULES_PATH, schedule_body
+from ._schedules import SCHEDULES_PATH, UNSET, Unset, cadence_body, change_body, schedule_body
 from .exceptions import CleanedWebError
 from .models import Run, Schedule, ScheduleDeleted, ScheduleList
 from .seen import NewRecords, SeenStore
@@ -36,6 +37,13 @@ class Schedules:
         api_id: Optional[str] = None,
         endpoint_id: Optional[str] = None,
         input: Optional[Dict[str, Any]] = None,
+        timezone: Optional[str] = None,
+        times: Union[str, Iterable[str], None] = None,
+        weekdays: Optional[Iterable[int]] = None,
+        month_days: Optional[Iterable[int]] = None,
+        interval_hours: Optional[int] = None,
+        interval_minutes: Optional[int] = None,
+        ends_on: Union[str, date, None] = None,
         at_utc: Optional[str] = None,
         weekday: Optional[int] = None,
         max_items: Optional[int] = None,
@@ -48,13 +56,21 @@ class Schedules:
         alert: Optional[Dict[str, Any]] = None,
     ) -> Schedule:
         """Create a schedule for ``source_id`` (one of your APIs) or ``api_id`` + ``endpoint_id``
-        (a catalog API). ``every`` is ``hour``, ``day`` or ``week`` (UTC, not more often than hourly);
-        ``at_utc`` is ``"HH:MM"`` (for hourly, the minute past each hour; default ``00:00``);
-        ``weekday`` 0 (Monday) to 6 for weekly. ``run_now`` also runs once at the next tick.
+        (a catalog API).
+
+        When it runs: ``every`` is ``"minute"`` (with ``interval_minutes`` 15, 20, 30 or 45),
+        ``"hour"`` (with ``interval_hours`` 1, 2, 3, 4, 6, 8 or 12), ``"day"``, ``"week"`` (with
+        ``weekdays``, 0 Monday to 6 Sunday) or ``"month"`` (with ``month_days``; 31 is the last day
+        of every month). ``times`` are ``"HH:MM"`` times of day in ``timezone`` (an IANA name such
+        as ``"Europe/Berlin"``, default UTC; 09:00 stays 09:00 there when the clocks change). For
+        minutes and hours give one time to count from, and ``weekdays`` to run on some days only.
+        ``ends_on`` is the last day it runs. ``at_utc`` and ``weekday`` are the older UTC form of
+        hour, day and week: use one form or the other. ``run_now`` also runs once at the next tick.
+
         ``alert`` checks each run: a condition ``{"field", "op", "value"}`` or changes since the
         previous run ``{"on": ["new", "changed", "removed"], "fields": [...]}`` (``changed`` needs
         ``fields``), each with an optional https ``notify_url`` signed with the secret the create
-        returns once.
+        returns once, or ``"notify_email": True`` to be emailed what a run found.
 
         ``idempotency_key`` is generated when omitted and returned as ``schedule.idempotency_key``:
         a retry with the same key and arguments answers the same schedule (``schedule.replayed``)
@@ -65,9 +81,18 @@ class Schedules:
             api_id=api_id,
             endpoint_id=endpoint_id,
             input=input,
-            every=every,
-            at_utc=at_utc,
-            weekday=weekday,
+            cadence=cadence_body(
+                every=every,
+                timezone=timezone,
+                times=times,
+                weekdays=weekdays,
+                month_days=month_days,
+                interval_hours=interval_hours,
+                interval_minutes=interval_minutes,
+                ends_on=ends_on,
+                at_utc=at_utc,
+                weekday=weekday,
+            ),
             max_items=max_items,
             timeout_seconds=timeout_seconds,
             fields=fields,
@@ -91,6 +116,56 @@ class Schedules:
         return Schedule.from_dict(
             _object(self._c._get_json(self._url(f"/{core.seg(schedule_id)}"), auth=True))
         )
+
+    def update(
+        self,
+        schedule_id: str,
+        *,
+        every: Optional[str] = None,
+        timezone: Optional[str] = None,
+        times: Union[str, Iterable[str], None] = None,
+        weekdays: Optional[Iterable[int]] = None,
+        month_days: Optional[Iterable[int]] = None,
+        interval_hours: Optional[int] = None,
+        interval_minutes: Optional[int] = None,
+        ends_on: Union[str, date, None] = None,
+        at_utc: Optional[str] = None,
+        weekday: Optional[int] = None,
+        input: Optional[Dict[str, Any]] = None,
+        fields: Optional[Iterable[str]] = None,
+        timeout_seconds: Optional[int] = None,
+        max_items: Union[int, None, Unset] = UNSET,
+        name: Union[str, None, Unset] = UNSET,
+        alert: Union[Dict[str, Any], None, Unset] = UNSET,
+    ) -> Schedule:
+        """Change a schedule, keeping its id, history and state. Give only what changes.
+
+        A new time replaces the whole cadence, so give ``every`` with any part of it (the arguments
+        are those of ``create``). ``max_items=None``, ``name=None`` and ``alert=None`` remove that
+        setting. A paused schedule stays paused.
+        """
+        body = change_body(
+            cadence=cadence_body(
+                every=every,
+                timezone=timezone,
+                times=times,
+                weekdays=weekdays,
+                month_days=month_days,
+                interval_hours=interval_hours,
+                interval_minutes=interval_minutes,
+                ends_on=ends_on,
+                at_utc=at_utc,
+                weekday=weekday,
+            ),
+            input=input,
+            fields=fields,
+            timeout_seconds=timeout_seconds,
+            max_items=max_items,
+            name=name,
+            alert=alert,
+        )
+        _, data = self._c._send("POST", self._url(f"/{core.seg(schedule_id)}"), auth=True, json=body)
+        return Schedule.from_dict(_object(data))
 
     def pause(self, schedule_id: str) -> Schedule:
         """No slot starts after this answer, except one already being started (``inflight_run_id``)."""

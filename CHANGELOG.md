@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- `schedules.create` (sync and async) takes every schedule the API runs: `every="minute"` with `interval_minutes`
+  (15, 20, 30 or 45), `every="month"` with `month_days`, `interval_hours`, several `times` a day in a `timezone`,
+  `weekdays` and `ends_on`. `at_utc` and `weekday` work as before.
+- `schedules.update(id, ...)` (sync and async) changes when a schedule runs or what it sends, keeping its id and
+  history; `max_items=None`, `name=None` and `alert=None` remove that setting.
+- `schedules.create` no longer refuses an `every` it does not know: the server answers with the ones it accepts.
+
 ## 0.4.0 - 2026-12-17
 
 - `catalog.filters(api_id, endpoint_id, category=, search=, filters=)` (sync and async) reads

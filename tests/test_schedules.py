@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -96,6 +97,68 @@ def test_create_sends_the_body_and_key_and_reads_the_schedule(cw: CleanedWeb) ->
 
 
 @respx.mock
+@pytest.mark.parametrize(
+    ("when", "sent"),
+    [
+        ({"every": "minute", "interval_minutes": 15}, {"every": "minute", "interval_minutes": 15}),
+        (
+            {"every": "hour", "interval_hours": 6, "times": "02:00", "weekdays": range(5)},
+            {"every": "hour", "interval_hours": 6, "times": ["02:00"], "weekdays": [0, 1, 2, 3, 4]},
+        ),
+        (
+            {"every": "day", "times": ("09:00", "15:00"), "timezone": "Europe/Berlin"},
+            {"every": "day", "times": ["09:00", "15:00"], "timezone": "Europe/Berlin"},
+        ),
+        (
+            {"every": "month", "month_days": [1, 31], "ends_on": date(2027, 3, 31)},
+            {"every": "month", "month_days": [1, 31], "ends_on": "2027-03-31"},
+        ),
+        # A period this release does not know is the server's to accept or refuse.
+        ({"every": "quarter"}, {"every": "quarter"}),
+    ],
+)
+def test_create_sends_every_way_to_say_when(
+    cw: CleanedWeb, when: Dict[str, Any], sent: Dict[str, Any]
+) -> None:
+    route = respx.post(SCHEDULES).mock(return_value=httpx.Response(201, json=schedule_body(cadence=sent)))
+    schedule = cw.schedules.create(source_id=SOURCE_ID, **when)
+    assert json.loads(route.calls[0].request.content) == {"source_id": SOURCE_ID, **sent}
+    assert schedule.cadence == sent
+
+
+@respx.mock
+def test_update_sends_only_what_changes_and_none_removes(cw: CleanedWeb) -> None:
+    route = respx.post(f"{SCHEDULES}/{SID}").mock(return_value=httpx.Response(200, json=schedule_body()))
+    changed = cw.schedules.update(SID, every="minute", interval_minutes=30)
+    assert changed.schedule_id == SID
+    cw.schedules.update(SID, max_items=None, name=None, alert=None)
+    cw.schedules.update(SID, input={"query": "go"}, fields=["title"], timeout_seconds=600, max_items=5)
+    assert [json.loads(call.request.content) for call in route.calls] == [
+        {"every": "minute", "interval_minutes": 30},
+        {"max_items": None, "name": None, "alert": None},
+        {"input": {"query": "go"}, "fields": ["title"], "timeout_seconds": 600, "max_items": 5},
+    ]
+
+
+def test_update_checks_its_arguments_before_sending(cw: CleanedWeb) -> None:
+    for bad in ({}, {"times": ["09:00"]}, {"max_items": 0}, {"alert": "price < 149"}):
+        with pytest.raises(ValueError):
+            cw.schedules.update(SID, **bad)  # type: ignore[arg-type]
+
+
+@respx.mock
+async def test_async_update() -> None:
+    route = respx.post(f"{SCHEDULES}/{SID}").mock(return_value=httpx.Response(200, json=schedule_body()))
+    async with AsyncCleanedWeb(api_key="secret-key") as acw:
+        await acw.schedules.update(SID, every="day", times=["09:00"], timezone="Europe/Berlin")
+    assert json.loads(route.calls[0].request.content) == {
+        "every": "day",
+        "times": ["09:00"],
+        "timezone": "Europe/Berlin",
+    }
+
+
+@respx.mock
 def test_create_generates_a_key_and_flags_a_replay(cw: CleanedWeb) -> None:
     route = respx.post(SCHEDULES).mock(
         return_value=httpx.Response(200, headers={"Idempotent-Replayed": "true"}, json=schedule_body())
@@ -124,7 +187,11 @@ def test_create_sends_a_changes_or_condition_alert(cw: CleanedWeb) -> None:
         {"every": "day"},
         {"every": "day", "source_id": "s", "api_id": "a", "endpoint_id": "e"},
         {"every": "day", "api_id": "a"},
-        {"every": "month", "source_id": "s"},
+        {"every": "", "source_id": "s"},
+        {"every": "day", "source_id": "s", "times": ["9:00"]},
+        {"every": "day", "source_id": "s", "times": []},
+        {"every": "week", "source_id": "s", "weekdays": [7]},
+        {"every": "month", "source_id": "s", "month_days": [0]},
         {"every": "day", "source_id": "s", "at_utc": "25:00"},
         {"every": "week", "source_id": "s", "weekday": 7},
         {"every": "day", "source_id": "s", "max_items": 0},

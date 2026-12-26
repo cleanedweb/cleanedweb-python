@@ -4,11 +4,86 @@ from __future__ import annotations
 
 import copy
 import re
-from typing import Any, Dict, Iterable, Optional
+from datetime import date
+from enum import Enum
+from typing import Any, Dict, Iterable, List, Optional, Union
 
-EVERY = ("hour", "day", "week")
 SCHEDULES_PATH = "/v1/schedules"
-_AT_UTC = re.compile(r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
+_AT = re.compile(r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
+
+
+class Unset(Enum):
+    """The default of an ``update`` argument where ``None`` means "remove it"."""
+
+    UNSET = "unset"
+
+
+UNSET = Unset.UNSET
+
+
+def _integer(name: str, value: Any, low: int, high: Optional[int], text: str) -> None:
+    if isinstance(value, bool) or not isinstance(value, int) or value < low or (high and value > high):
+        raise ValueError(f"{name} must be {text}")
+
+
+def cadence_body(
+    *,
+    every: Optional[str],
+    timezone: Optional[str],
+    times: Union[str, Iterable[str], None],
+    weekdays: Optional[Iterable[int]],
+    month_days: Optional[Iterable[int]],
+    interval_hours: Optional[int],
+    interval_minutes: Optional[int],
+    ends_on: Union[str, date, None],
+    at_utc: Optional[str],
+    weekday: Optional[int],
+) -> Dict[str, Any]:
+    """The keys that say when a schedule runs. Only formats are checked here: which periods and
+    intervals exist is the server's answer (a ``422`` that names them), so a new one needs no
+    new release of this package."""
+    body: Dict[str, Any] = {}
+    if every is not None:
+        body["every"] = every
+    if timezone is not None:
+        body["timezone"] = timezone
+    if times is not None:
+        listed: List[str] = [times] if isinstance(times, str) else list(times)
+        if not listed or not all(isinstance(at, str) and _AT.match(at) for at in listed):
+            raise ValueError("times must be times of day 'HH:MM'")
+        body["times"] = listed
+    if weekdays is not None:
+        days = list(weekdays)
+        for day in days:
+            _integer("weekdays", day, 0, 6, "0 (Monday) to 6 (Sunday)")
+        body["weekdays"] = days
+    if month_days is not None:
+        days = list(month_days)
+        for day in days:
+            _integer("month_days", day, 1, 31, "1 to 31")
+        body["month_days"] = days
+    if interval_hours is not None:
+        body["interval_hours"] = interval_hours
+    if interval_minutes is not None:
+        body["interval_minutes"] = interval_minutes
+    if ends_on is not None:
+        body["ends_on"] = ends_on.strftime("%Y-%m-%d") if isinstance(ends_on, date) else ends_on
+    if at_utc is not None:
+        if not _AT.match(at_utc):
+            raise ValueError("at_utc must be a UTC time 'HH:MM'")
+        body["at_utc"] = at_utc
+    if weekday is not None:
+        _integer("weekday", weekday, 0, 6, "0 (Monday) to 6 (Sunday)")
+        body["weekday"] = weekday
+    if body and not every:
+        raise ValueError("give every ('minute', 'hour', 'day', 'week' or 'month') with the times it runs")
+    return body
+
+
+def _alert(alert: Any) -> Dict[str, Any]:
+    if not isinstance(alert, dict):
+        raise ValueError("alert must be a dict: {field, op, value} or {on, fields}")
+    return copy.deepcopy(alert)
 
 
 def schedule_body(
@@ -17,9 +92,7 @@ def schedule_body(
     api_id: Optional[str],
     endpoint_id: Optional[str],
     input: Optional[Dict[str, Any]],
-    every: str,
-    at_utc: Optional[str],
-    weekday: Optional[int],
+    cadence: Dict[str, Any],
     max_items: Optional[int],
     timeout_seconds: Optional[int],
     fields: Optional[Iterable[str]],
@@ -32,24 +105,15 @@ def schedule_body(
     has_catalog = bool(api_id or endpoint_id)
     if bool(source_id) == has_catalog or (has_catalog and not (api_id and endpoint_id)):
         raise ValueError("give api_id and endpoint_id, or source_id, not both")
-    if every not in EVERY:
-        raise ValueError("every must be 'hour', 'day' or 'week'")
-    if at_utc is not None and not _AT_UTC.match(at_utc):
-        raise ValueError("at_utc must be a UTC time 'HH:MM'")
-    if weekday is not None and (
-        isinstance(weekday, bool) or not isinstance(weekday, int) or not 0 <= weekday <= 6
-    ):
-        raise ValueError("weekday must be 0 (Monday) to 6 (Sunday)")
-    if max_items is not None and (
-        isinstance(max_items, bool) or not isinstance(max_items, int) or max_items < 1
-    ):
-        raise ValueError("max_items must be an integer >= 1")
-    body: Dict[str, Any] = {"every": every}
+    if not cadence:
+        raise ValueError("every must be 'minute', 'hour', 'day', 'week' or 'month'")
+    if max_items is not None:
+        _integer("max_items", max_items, 1, None, "an integer >= 1")
+    body: Dict[str, Any] = dict(cadence)
     for key, value in (
         ("source_id", source_id),
         ("api_id", api_id),
         ("endpoint_id", endpoint_id),
-        ("at_utc", at_utc),
         ("name", name),
     ):
         if value:
@@ -62,14 +126,42 @@ def schedule_body(
         ("version", version),
         ("max_items", max_items),
         ("timeout_seconds", timeout_seconds),
-        ("weekday", weekday),
     ):
         if number is not None:
             body[key] = number
     if run_now:
         body["run_now"] = True
     if alert is not None:
-        if not isinstance(alert, dict):
-            raise ValueError("alert must be a dict: {field, op, value} or {on, fields}")
-        body["alert"] = copy.deepcopy(alert)
+        body["alert"] = _alert(alert)
+    return body
+
+
+def change_body(
+    *,
+    cadence: Dict[str, Any],
+    input: Optional[Dict[str, Any]],
+    fields: Optional[Iterable[str]],
+    timeout_seconds: Optional[int],
+    max_items: Union[int, None, Unset],
+    name: Union[str, None, Unset],
+    alert: Union[Dict[str, Any], None, Unset],
+) -> Dict[str, Any]:
+    """The body of a change: only what was given, and ``None`` where that removes a setting."""
+    body: Dict[str, Any] = dict(cadence)
+    if input is not None:
+        body["input"] = dict(input)
+    if fields is not None:
+        body["fields"] = list(fields)
+    if timeout_seconds is not None:
+        body["timeout_seconds"] = timeout_seconds
+    if not isinstance(max_items, Unset):
+        if max_items is not None:
+            _integer("max_items", max_items, 1, None, "an integer >= 1")
+        body["max_items"] = max_items
+    if not isinstance(name, Unset):
+        body["name"] = name
+    if not isinstance(alert, Unset):
+        body["alert"] = None if alert is None else _alert(alert)
+    if not body:
+        raise ValueError("name at least one thing to change")
     return body
