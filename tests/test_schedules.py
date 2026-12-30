@@ -224,11 +224,17 @@ def test_create_conflict_and_validation_errors_are_typed(cw: CleanedWeb) -> None
 def test_list_get_pause_resume_delete(cw: CleanedWeb) -> None:
     respx.get(SCHEDULES).mock(
         return_value=httpx.Response(
-            200, json={"schedules": [schedule_body(), schedule_body(schedule_id="b")], "limit": 50}
+            200,
+            json={
+                "schedules": [schedule_body(), schedule_body(schedule_id="b")],
+                "limit": 50,
+                "alert_channels": ["notify_slack"],
+            },
         )
     )
     listed = cw.schedules.list()
     assert [s.schedule_id for s in listed] == [SID, "b"] and listed.limit == 50 and len(listed) == 2
+    assert listed.alert_channels == ["notify_slack"]
     respx.get(f"{SCHEDULES}/{SID}").mock(
         return_value=httpx.Response(200, json=schedule_body(last_run_id=RUN1))
     )
@@ -448,3 +454,24 @@ async def test_async_new_records_across_two_runs(acw: AsyncCleanedWeb, tmp_path:
     second = await acw.schedules.new_records(SID, store)
     assert [r["url"] for r in second] == ["https://x.test/c"]
     assert [r.run_id async for r in acw.schedules.runs(SID)] == [RUN2, RUN1]
+
+
+@respx.mock
+def test_an_alert_test_posts_what_was_given(cw: CleanedWeb) -> None:
+    result = {"destination": "notify_slack", "status": "delivered", "message": "Posted to Slack."}
+    answer = {"delivered": True, "records_shown": 0, "results": [result]}
+    route = respx.post(f"{SCHEDULES}/test").mock(return_value=httpx.Response(200, json=answer))
+    link = "https://hooks.slack.com/services/T000/B000/XXXX"
+    tried = cw.schedules.test_alert(notify_slack=link)
+    assert tried.delivered and tried.results == [result]
+    assert json.loads(route.calls.last.request.content) == {"notify_slack": link}
+    with pytest.raises(ValueError):
+        cw.schedules.test_alert(run_id=RUN1)
+
+
+@respx.mock
+async def test_the_async_client_tests_an_alert() -> None:
+    route = respx.post(f"{SCHEDULES}/test").mock(return_value=httpx.Response(200, json={"delivered": False}))
+    async with AsyncCleanedWeb(api_key="secret-key") as acw:
+        assert not (await acw.schedules.test_alert(schedule_id=SID)).delivered
+    assert json.loads(route.calls.last.request.content) == {"schedule_id": SID}

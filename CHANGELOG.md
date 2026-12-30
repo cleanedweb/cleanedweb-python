@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- `schedules.test_alert(notify_slack=, schedule_id=, run_id=)` (sync and async) calls `POST /v1/schedules/test` and
+  answers a `ScheduleAlertTest`.
+- `Schedule.delivery_problems` lists alert destinations that are not taking messages.
+- `ScheduleList.alert_channels` names the alert keys that can send a message.
+- Documented the schedule alert keys `notify_slack`, `skip_seen` and `newest_first`.
+
 ## 0.5.0 - 2026-12-27
 
 - `schedules.create` (sync and async) takes every schedule the API runs: `every="minute"` with `interval_minutes`

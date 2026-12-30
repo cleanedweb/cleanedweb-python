@@ -6,9 +6,17 @@ from datetime import date
 from typing import TYPE_CHECKING, Any, Dict, Iterable, Iterator, List, Optional, Union
 
 from . import _core as core
-from ._schedules import SCHEDULES_PATH, UNSET, Unset, cadence_body, change_body, schedule_body
+from ._schedules import (
+    SCHEDULES_PATH,
+    UNSET,
+    Unset,
+    alert_test_body,
+    cadence_body,
+    change_body,
+    schedule_body,
+)
 from .exceptions import CleanedWebError
-from .models import Run, Schedule, ScheduleDeleted, ScheduleList
+from .models import Run, Schedule, ScheduleAlertTest, ScheduleDeleted, ScheduleList
 from .seen import NewRecords, SeenStore
 
 if TYPE_CHECKING:
@@ -71,6 +79,9 @@ class Schedules:
         previous run ``{"on": ["new", "changed", "removed"], "fields": [...]}`` (``changed`` needs
         ``fields``), each with an optional https ``notify_url`` signed with the secret the create
         returns once, or ``"notify_email": True`` to be emailed what a run found.
+        ``"notify_slack"`` takes a Slack incoming webhook link; try it with ``test_alert`` first. With
+        ``"on": ["new"]``, ``"skip_seen": True`` saves and charges only records no earlier run had, and
+        ``"newest_first": True`` (a list sorted newest first) ends a run at the first page with nothing new.
 
         ``idempotency_key`` is generated when omitted and returned as ``schedule.idempotency_key``:
         a retry with the same key and arguments answers the same schedule (``schedule.replayed``)
@@ -166,6 +177,23 @@ class Schedules:
         )
         _, data = self._c._send("POST", self._url(f"/{core.seg(schedule_id)}"), auth=True, json=body)
         return Schedule.from_dict(_object(data))
+
+    def test_alert(
+        self,
+        *,
+        notify_slack: Optional[str] = None,
+        schedule_id: Optional[str] = None,
+        run_id: Optional[str] = None,
+    ) -> ScheduleAlertTest:
+        """Post one test message where an alert would go (scope ``run``). Starts no run, costs nothing.
+
+        ``notify_slack`` tries a Slack incoming webhook link; ``schedule_id`` tries that schedule's
+        Slack link and ``notify_url``. ``run_id`` shows that run's records in the message. A refused
+        link is not an error: read ``delivered`` and ``results``. 10 a minute per workspace.
+        """
+        body = alert_test_body(notify_slack, schedule_id, run_id)
+        _, data = self._c._send("POST", self._url("/test"), auth=True, json=body)
+        return ScheduleAlertTest.from_dict(_object(data))
 
     def pause(self, schedule_id: str) -> Schedule:
         """No slot starts after this answer, except one already being started (``inflight_run_id``)."""

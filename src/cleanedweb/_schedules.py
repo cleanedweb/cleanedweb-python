@@ -136,6 +136,16 @@ def schedule_body(
     return body
 
 
+def alert_test_body(
+    notify_slack: Optional[str], schedule_id: Optional[str], run_id: Optional[str]
+) -> Dict[str, Any]:
+    """The body of an alert test: what was given. A link or a schedule is needed."""
+    if not notify_slack and not schedule_id:
+        raise ValueError("give notify_slack or schedule_id")
+    given = (("notify_slack", notify_slack), ("schedule_id", schedule_id), ("run_id", run_id))
+    return {key: value for key, value in given if value}
+
+
 def change_body(
     *,
     cadence: Dict[str, Any],

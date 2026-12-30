@@ -80,6 +80,7 @@ async with AsyncCleanedWeb() as cw:
 | `apis.resume(draft_id= / job_id=)`, `apis.get_build(job_id)`, `apis.get_draft(draft_id)`, `apis.create_many(urls)` | Continue, read, or build several (sequentially, waiting out the preview limit). |
 | `schedules.create(source_id= / api_id=, endpoint_id=, every=, times=, timezone=, ...)` | Run an API on a schedule: every 15 minutes or more, hourly, daily, weekly or monthly, in your time zone. |
 | `schedules.update(id, ...)` | Change when a schedule runs or what it sends. |
+| `schedules.test_alert(notify_slack=, schedule_id=, run_id=)` | Send one test message to Slack or a schedule's webhook; no run, no charge. |
 | `schedules.list()`, `.get(id)`, `.pause(id)`, `.resume(id)`, `.delete(id)` | Manage schedules (`read` scope for reads, `run` for changes). |
 | `schedules.runs(id)`, `schedules.new_records(id, store)` | The runs a schedule started; only the records not seen before. |
 | `SeenStore(path)` | The client-side memory of records already handled (JSON or SQLite file). |
@@ -135,7 +136,23 @@ If the process stops mid-build, resume from the handles instead of starting agai
 unfinished `Build` after that many seconds. Failures are typed: `BuildFailedError` (`code`, `reason`, `stage`),
 `PreviewLimitError` (429; `cause`, `limit`, `retry_after`) and `ScopeRequiredError` (403; `missing_scopes`).
 
-**Only new records is done on the client.** The server has no "since" read yet, so every run still delivers, and
+**Or let the schedule do it.** `alert={"on": ["new"], "skip_seen": True}` saves, and charges for, only records
+no earlier run of the schedule had. Add `"notify_slack"` to post them to a Slack channel:
+
+```python
+link = "https://hooks.slack.com/services/T000/B000/XXXX"  # your own
+assert cw.schedules.test_alert(notify_slack=link).delivered
+cw.schedules.create(
+    source_id=source_id,
+    every="hour",
+    run_now=True,
+    alert={"on": ["new"], "skip_seen": True, "notify_slack": link},
+)
+```
+
+`schedule.delivery_problems` says when messages do not arrive.
+
+**`SeenStore` is the client-side way.** Without `skip_seen` every run delivers, and
 bills, all of its records; `SeenStore` only saves your own processing. A record is "the same" by the identity the
 API's contract declares (`record_identity_path`, read with the `read` scope), else by a hash of the whole record,
 where any changed field counts as new (`result.identity` says which). `new_records` reads the schedule source's

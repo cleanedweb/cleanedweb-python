@@ -581,6 +581,9 @@ class Schedule:
     inflight_run_id: Optional[str] = None
     replayed: bool = False
     idempotency_key: Optional[str] = None
+    #: Alert destinations that are not taking messages now: ``destination``, ``since``, ``error``,
+    #: ``message``, ``refused``, ``waiting``, ``next_attempt_at``. Empty when there is no problem.
+    delivery_problems: List[JSON] = field(default_factory=list)
     raw: JSON = field(default_factory=dict, repr=False)
 
     @classmethod
@@ -614,6 +617,7 @@ class Schedule:
             inflight_run_id=_str_or_none(data.get("inflight_run_id")),
             replayed=replayed or bool(data.get("replayed")),
             idempotency_key=idempotency_key,
+            delivery_problems=[_dict(p) for p in _list(data.get("delivery_problems"))],
             raw=data,
         )
 
@@ -623,12 +627,34 @@ class Schedule:
 
 
 @dataclass
+class ScheduleAlertTest:
+    """The answer of ``schedules.test_alert``. ``results`` has one ``{destination, status, message}``
+    per destination tried; ``delivered`` is true when all of them took the message."""
+
+    delivered: bool = False
+    records_shown: int = 0
+    results: List[JSON] = field(default_factory=list)
+    raw: JSON = field(default_factory=dict, repr=False)
+
+    @classmethod
+    def from_dict(cls, data: JSON) -> ScheduleAlertTest:
+        return cls(
+            delivered=bool(data.get("delivered")),
+            records_shown=int(data.get("records_shown") or 0),
+            results=[_dict(r) for r in _list(data.get("results"))],
+            raw=data,
+        )
+
+
+@dataclass
 class ScheduleList:
-    """``GET /v1/schedules``: ``limit`` is the most schedules a workspace holds."""
+    """``GET /v1/schedules``: ``limit`` is the most schedules a workspace holds, and
+    ``alert_channels`` the alert keys that can send a message, such as ``notify_slack``."""
 
     schedules: List[Schedule] = field(default_factory=list)
     limit: Optional[int] = None
     raw: JSON = field(default_factory=dict, repr=False)
+    alert_channels: List[str] = field(default_factory=list)
 
     @classmethod
     def from_dict(cls, data: JSON) -> ScheduleList:
@@ -637,6 +663,7 @@ class ScheduleList:
             schedules=[Schedule.from_dict(_dict(s)) for s in _list(data.get("schedules"))],
             limit=limit if isinstance(limit, int) and not isinstance(limit, bool) else None,
             raw=data,
+            alert_channels=[str(name) for name in _list(data.get("alert_channels"))],
         )
 
     def __iter__(self) -> Iterator[Schedule]:

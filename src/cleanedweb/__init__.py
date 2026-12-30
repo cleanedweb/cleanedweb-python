@@ -57,6 +57,7 @@ from .models import (
     RunList,
     RunResult,
     Schedule,
+    ScheduleAlertTest,
     ScheduleDeleted,
     ScheduleList,
 )
@@ -99,6 +100,7 @@ __all__ = [
     "RunList",
     "RunResult",
     "Schedule",
+    "ScheduleAlertTest",
     "ScheduleDeleted",
     "ScheduleList",
     "ScopeRequiredError",
