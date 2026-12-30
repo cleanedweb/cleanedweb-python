@@ -81,8 +81,10 @@ class Schedules:
         ``fields``), each with an optional https ``notify_url`` signed with the secret the create
         returns once, or ``"notify_email": True`` to be emailed what a run found.
         ``"notify_slack"`` takes a Slack incoming webhook link; try it with ``test_alert`` first. With
-        ``"on": ["new"]``, ``"skip_seen": True`` saves and charges only records no earlier run had, and
-        ``"newest_first": True`` (a list sorted newest first) ends a run at the first page with nothing new.
+        ``"on": ["new"]`` and a list sorted newest first, ``"skip_seen": True`` and ``"newest_first": True``
+        together end a run at the first page with nothing new, and save and charge only records no earlier
+        run had. The first run, and the next one after ``max_items`` is raised, charge all they read.
+        Without them every run does.
 
         ``idempotency_key`` is generated when omitted and returned as ``schedule.idempotency_key``:
         a retry with the same key and arguments answers the same schedule (``schedule.replayed``)

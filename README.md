@@ -136,17 +136,20 @@ If the process stops mid-build, resume from the handles instead of starting agai
 unfinished `Build` after that many seconds. Failures are typed: `BuildFailedError` (`code`, `reason`, `stage`),
 `PreviewLimitError` (429; `cause`, `limit`, `retry_after`) and `ScopeRequiredError` (403; `missing_scopes`).
 
-**Or let the schedule do it.** `alert={"on": ["new"], "skip_seen": True}` saves, and charges for, only records
-no earlier run of the schedule had. Add `"notify_slack"` to post them to a Slack channel:
+**Or let the schedule do it.** `alert={"on": ["new"]}` tells you only what no earlier run had, and
+`"notify_slack"` posts it to a Slack channel. When the input sorts the list newest first, add `"skip_seen"` and
+`"newest_first"` together: a run then stops at the records it already has, and charges for only the new ones.
+Without them a run charges for all it reads.
 
 ```python
 link = "https://hooks.slack.com/services/T000/B000/XXXX"  # your own
 assert cw.schedules.test_alert(notify_slack=link).delivered
 cw.schedules.create(
     source_id=source_id,
+    input={"sort": "newest"},  # your API's own newest-first choice
     every="hour",
     run_now=True,
-    alert={"on": ["new"], "skip_seen": True, "notify_slack": link},
+    alert={"on": ["new"], "skip_seen": True, "newest_first": True, "notify_slack": link},
 )
 ```
 
